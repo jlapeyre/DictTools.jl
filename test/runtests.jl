@@ -1,7 +1,6 @@
 using DictTools
 using DictTools: _AbstractDict, _insert!, _set!, empty_or_similar, collect_sparse
 using Dictionaries: Dictionary, IndexError
-using DictTools: SparseArray, nnz
 
 using Test
 using ZChop: zchop, zchop!, nchop, nchop!
@@ -31,19 +30,6 @@ include("test_aqua.jl")
     @test dm == Dictionary([true, false], [27, 10])
     @test map_keys(Dictionary{Int, Int}(), iseven) == Dictionary{Bool, Int}()
     @test map_keys!(zeros(Int, 2), d, k -> 1 + iseven(k)) == [10, 27]
-end
-
-@testset "SparseArray" begin
-    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1.0, 2.0]))
-    @test size(sv) == (3,)
-    @test nnz(sv) == 2
-    @test collect(sv) == [1.0, 0.0, 2.0]
-    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1, 2]), x -> x + 1, 5.0)
-    @test size(sv) == (4,)
-    @test collect(sv) == [5.0, 1.0, 5.0, 2.0]
-    @test collect(sv) isa Vector{Float64}
-    @test_throws DomainError SparseArray{Float64, 1}(Dictionary([0, 3], [1.0, 2.0]))
-
 end
 
 @testset "DictTools.jl" begin

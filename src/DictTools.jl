@@ -21,8 +21,6 @@ export count_map, add_counts!, update!, update_map, baretype, baretypeof, normal
 
 export combine_values!, map_keys!, map_keys, collect_sparse
 
-export SparseArray, AbstractSparseArray, SparseVector, nnz, neutral_element
-
 import Dictionaries
 using Dictionaries: AbstractDictionary, Dictionary, gettoken, gettokenvalue, settokenvalue!
 import ZChop
@@ -599,7 +597,5 @@ function ZChop.applyf!(func, dict::Dictionary, args...; kwargs...)
     ZChop.applyf!(func, dict.values, args...; kwargs...)
     return dict
 end
-
-include("dok.jl")
 
 end # module DictTools

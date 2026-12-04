@@ -82,7 +82,6 @@ But, sometimes it is, and these tools can be useful.
 * `combine_values!(dest, combine_func, key, val)`: if `dest` has `key`, replace its value `v` with `combine_func(val, v)`.
   Otherwise, insert `val`.
 * `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
-* `SparseArray`, `SparseVector`: an experimental, partially implemented array view of a `Dictionary`.
 * Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) for `Dictionary`.
 
 ```julia

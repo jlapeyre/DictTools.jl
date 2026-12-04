@@ -36,10 +36,8 @@ from DictTools. ZChop 1.0 requires Julia 1.10, which DictTools already requires.
   from the first element and converts the rest. `count_map(Any[1, 2.0])` gives `Dictionary{Int,Int}`, and
   `count_map(Any[1, 2.5])` throws `InexactError`. Consider using `eltype`, or widening as needed.
 * **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
-  collide with `SparseArrays`. Consider not exporting them, or renaming them.
-* **`SparseArray`.** Partially implemented. `getindex` takes a key of the dictionary rather than an array index,
-  which differs when `transform_key` is not `identity`. No inverse of `transform_key` is stored, so the array
-  interface can not really be implemented. Either finish it (store the inverse map) or remove it.
+  collided with `SparseArrays`; they are removed with `SparseArray`.
+* **`SparseArray`.** Removed. See todo.md.
 * **`Dictionary`-only functions.** `map_keys`, `map_keys!` (destination), and `combine_values!` support only `Dictionary`
   (and `AbstractVector` destinations). Add methods for `Dict` so that the common interface is more complete.
 * **`collect_sparse` keyword `neutral_element`** has the same name as the exported function `neutral_element`.
