@@ -1,10 +1,9 @@
 using DictTools
 using DictTools: _AbstractDict, _insert!, _set!, empty_or_similar, collect_sparse
 using Dictionaries: Dictionary, IndexError
-using DictTools: SparseArray, nnz
 
 using Test
-using ZChop: zchop, zchop!, nchop, nchop!
+using ZChop: ZChop, zchop, zchop!, nchop, nchop!
 
 include("test_jet.jl")
 include("test_aqua.jl")
@@ -31,19 +30,18 @@ include("test_aqua.jl")
     @test dm == Dictionary([true, false], [27, 10])
     @test map_keys(Dictionary{Int, Int}(), iseven) == Dictionary{Bool, Int}()
     @test map_keys!(zeros(Int, 2), d, k -> 1 + iseven(k)) == [10, 27]
-end
-
-@testset "SparseArray" begin
-    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1.0, 2.0]))
-    @test size(sv) == (3,)
-    @test nnz(sv) == 2
-    @test collect(sv) == [1.0, 0.0, 2.0]
-    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1, 2]), x -> x + 1, 5.0)
-    @test size(sv) == (4,)
-    @test collect(sv) == [5.0, 1.0, 5.0, 2.0]
-    @test collect(sv) isa Vector{Float64}
-    @test_throws DomainError SparseArray{Float64, 1}(Dictionary([0, 3], [1.0, 2.0]))
-
+    dd = Dict(2 => 9, 4 => 9, 5 => 3, 6 => 9, 7 => 7)
+    @test map_keys(dd, iseven) == Dict(true => 27, false => 10)
+    @test map_keys(dd, iseven) isa Dict{Bool, Int}
+    @test map_keys(Dict{Int, Int}(), iseven) == Dict{Bool, Int}()
+    dm = map_keys!(Dictionary{Bool, Int}(), dd, iseven)
+    @test dm[true] == 27 && dm[false] == 10 && length(dm) == 2
+    @test map_keys(dd, iseven, max) == Dict(true => 9, false => 7)
+    dc = Dict(1 => 10)
+    @test combine_values!(dc, -, 1, 3) === dc
+    @test dc == Dict(1 => -7)  # combine_func(val, old_val)
+    combine_values!(dc, -, 2, 3, 100)
+    @test dc[2] == 100
 end
 
 @testset "DictTools.jl" begin
@@ -73,16 +71,40 @@ end
 
         @test count_map(DT, Int[]) == DT{Int, Int}()
         @test count_map(DT, Int[]) isa DT{Int, Int}
+        # Key types are widened, not converted
+        cm = count_map(DT, Any[1, 2.5, 2.5, 1])
+        @test cm isa DT{Real, Int}
+        @test cm == DictTools.construct(DT, Real[1, 2.5], [2, 2])
+        @test count_map(DT, (1, "a", 1)) isa DT{Any, Int}
+        @test count_map(DT, (x for x in Any[1, 2, 1])) == DictTools.construct(DT, [1, 2], [2, 1])
+        @test count_map(DT, (x for x in Any[1, 2, 1])) isa DT{Int, Int}
+        @test count_map(DT, Any[]) isa DT{Any, Int}
+        @inferred count_map(DT, [1, 2, 2])
+        # Filtered keys do not widen
+        @test count_map(DT, Any[1, 2.5, 3], x -> x isa Int) isa DT{Int, Int}
         @test count_map(DT, "abracadabra", !=('a')) == DictTools.construct(DT, collect("brcd"), [2, 2, 1, 1])
         @test update_map(DT, items, x -> 2x, 1) == DictTools.construct(DT, [0, 1, 2], [2, 2, 1])
 
         d = DictTools.construct(DT, ["a"], [1])
-        @test update!(d, ["a", "b"], x -> x + 10, 0) === d
+        @test update!(d, "a", x -> x + 10, 0) === d
+        @test update!(d, "b", x -> x + 10, 0) === d
         @test d == DictTools.construct(DT, ["a", "b"], [11, 0])
-        update!(d, "b", x -> x + 1, 0)
+        @test add_count!(d, "b") === d
         @test d["b"] == 1
-        update!(d, "b", x -> x + 1, 0, !=("b"))
-        @test d["b"] == 1
+        add_count!(d, "c", 3)
+        @test d["c"] == 3
+        @test_throws MethodError update!(d, 1, x -> x + 1, 0) # key can not be converted
+
+        # Keys of type Any: one key is one key, even if it is a collection
+        da = DT{Any, Int}()
+        add_count!(da, [1, 2])
+        @test da == DictTools.construct(DT, Any[[1, 2]], [1])
+        add_counts!(da, [1, 2])
+        @test da == DictTools.construct(DT, Any[[1, 2], 1, 2], [1, 1, 1])
+        # Key is converted to the key type
+        df = DT{Float64, Int}()
+        add_count!(df, 1)
+        @test df == DictTools.construct(DT, [1.0], [1])
     end
 
     ks = ["a", "b", "d"]
@@ -123,6 +145,11 @@ end
     @test v == [2, 0, 1]
     add_counts!(v, [2], 5)
     @test v == [2, 5, 1]
+    @test add_count!(v, 3) === v
+    @test v == [2, 5, 2]
+    @test update!(v, 1, x -> 10x) === v
+    @test v == [20, 5, 2]
+    @test_throws BoundsError add_count!(v, 4)
     @test normalize([1, 3]) == [0.25, 0.75]
     w = [1.0, 3.0]
     DictTools.normalize!(w)
@@ -146,6 +173,28 @@ end
     @test zchop!(d) === d
     @test d == Dictionary([1, 2], [0.0, 1.0])
     d = Dictionary([1], [1.23456])
-    nchop!(d; digits=2)
+    @test nchop!(d; digits=2) === d
     @test d == Dictionary([1], [1.23])
+    # eps given explicitly. This must not be ambiguous with ZChop 0.3's zchop(x::Any, eps::Real)
+    @test zchop(Dictionary([1, 2], [1e-3, 1.0]), 1e-2) == Dictionary([1, 2], [0.0, 1.0])
+    d = Dictionary([1, 2], [1e-3, 1.0])
+    @test zchop!(d, 1e-2) === d
+    @test d == Dictionary([1, 2], [0.0, 1.0])
+    @test nchop(Dictionary([1], [1.23456]), RoundDown; digits=1) == Dictionary([1], [1.2])
+end
+
+# Features of ZChop 1 only
+@testset "ZChop 1" begin
+    if pkgversion(ZChop) >= v"1"
+        @test zchop(Dictionary([1, 2], [1e-20, 1.0]), nothing) == Dictionary([1, 2], [0.0, 1.0])
+        # rtol is relative to the largest value
+        @test zchop(Dictionary([1, 2], [1e-3, 1e3]); rtol=1e-5) == Dictionary([1, 2], [0.0, 1e3])
+        # The result does not share keys with the input
+        d = Dictionary([1, 2], [1e-20, 1.0])
+        dz = zchop(d)
+        insert!(dz, 3, 1.0)
+        @test !haskey(d, 3)
+        # Nested in an array
+        @test zchop([Dictionary([1], [1e-20])]) == [Dictionary([1], [0.0])]
+    end
 end

@@ -3,46 +3,28 @@
 Release 0.2.4 cleaned up packaging, tests, CI, and docs, and fixed bugs without changing the API.
 The items below change the API, so they go in a breaking release (0.3.0).
 
-## Move ZChop support for `Dictionary` to an extension of ZChop
+## ZChop support for `Dictionary`: done
 
-DictTools adds methods for `Dictionary` to two private functions in ZChop 0.3:
-
-* `ZChop._copy(d::Dictionary)`: ZChop's non-mutating `zchop` and `nchop` copy the input with `_copy`,
-  then modify the copy in place with `applyf!`.
-* `ZChop.applyf!(func, d::Dictionary, ...)`: apply `func` to each value. The method here works on the
-  underlying values vector directly, which is much faster than the generic fallback.
-
-Problems:
-
-* These are type piracy: DictTools owns neither the functions nor `Dictionary`. Aqua's piracy test is
-  marked broken because of them.
-* ZChop 1.0 removes `_copy` and `applyf!`. DictTools then fails to load with
-  `UndefVarError: _copy not defined in ZChop`. This is why ZChop compat is still `"0.3"`.
-
-Plan: add a package extension `ZChopDictionariesExt` to ZChop (weak dependency on Dictionaries). It defines
-`zchop`, `zchop!`, `nchop`, `nchop!` for `AbstractDictionary`, using the ZChop 1.0 interface ("to support
-a new type, add methods to `zchop` and `nchop`"). Then remove the ZChop methods and the ZChop dependency
-from DictTools. ZChop 1.0 requires Julia 1.10, which DictTools already requires.
+Moved to the package extension `DictToolsZChopExt` in DictTools. It adds methods only to the public
+functions `zchop`, `zchop!`, `nchop`, `nchop!`, so it works with ZChop 0.3 and 1.
+ZChop is now a weak dependency. (We decided DictTools, not ZChop, should hold the extension, so that ZChop
+does not depend on DictTools.)
 
 ## API changes
 
-* **One key or many keys.** `update!(dict, x, ...)` and `add_counts!(dict, x)` treat `x` as a single key if it is
-  of the key type of `dict`, and otherwise as an iterable of keys. This fails silently when the key type is
-  `Any` or when keys are themselves collections. For example `add_counts!(Dict{Any,Int}(), [1, 2])` inserts the
-  single key `[1, 2]`. Use separate functions (or methods distinguished by something other than the key type).
-* **Return values.** `update!` with a single key returns the new value (or `nothing` if filtered), but with many
-  keys returns the dictionary. Make these consistent, probably returning the dictionary.
-* **Key type from mixed input.** For an iterable whose `eltype` is not concrete, `count_map` takes the key type
-  from the first element and converts the rest. `count_map(Any[1, 2.0])` gives `Dictionary{Int,Int}`, and
-  `count_map(Any[1, 2.5])` throws `InexactError`. Consider using `eltype`, or widening as needed.
-* **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
-  collide with `SparseArrays`. Consider not exporting them, or renaming them.
-* **`SparseArray`.** Partially implemented. `getindex` takes a key of the dictionary rather than an array index,
-  which differs when `transform_key` is not `identity`. No inverse of `transform_key` is stored, so the array
-  interface can not really be implemented. Either finish it (store the inverse map) or remove it.
-* **`Dictionary`-only functions.** `map_keys`, `map_keys!` (destination), and `combine_values!` support only `Dictionary`
-  (and `AbstractVector` destinations). Add methods for `Dict` so that the common interface is more complete.
-* **`collect_sparse` keyword `neutral_element`** has the same name as the exported function `neutral_element`.
+* **One key or many keys.** Done. `update!` takes one key and returns the dictionary, as `setindex!` and
+  `insert!` do. `add_count!` adds to one key, `add_counts!` to each key in an iterable; the name, not the key
+  type, decides. `filt` remains only on `count_map` and `update_map`. A convenient many-key form of `update!`
+  could be added later.
+* **Return values.** Done: `update!`, `add_count!`, `add_counts!` return the container.
+* **Key type from mixed input.** Done: the key type is widened as needed, as `collect` does.
+* **Name collisions with exports.** Decided: keep exporting `normalize`, though it collides with
+  `LinearAlgebra.normalize`. It is a different operation (divide by the sum, not scale to unit 2-norm), so it
+  should not extend that function, and resolving a collision is up to the caller. `SparseVector` and `nnz`
+  collided with `SparseArrays`; they are removed with `SparseArray`.
+* **`SparseArray`.** Removed. See todo.md.
+* **`Dictionary`-only functions.** Done: `map_keys`, `map_keys!`, and `combine_values!` support `Dict` too.
+* **`collect_sparse` keyword `neutral_element`.** Resolved: the function `neutral_element` is removed with `SparseArray`.
 * **`baretype`, `baretypeof`.** The docstring says there are better solutions. Consider deprecating.
 
 ## Internals

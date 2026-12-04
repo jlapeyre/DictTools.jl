@@ -43,8 +43,10 @@ Dict{Char, Int64} with 4 entries:
 * It is built on `update!`, which updates values with a function.
 * It does not use radix sort to optimize the case that the data are `Int`s.
 
-`add_counts!(counter, itr, ncounts = 1)` adds `ncounts` counts to `counter` for each key in `itr`.
+`add_counts!(counter, keys, ncounts = 1)` adds `ncounts` counts to `counter` for each key in `keys`.
+`add_count!(counter, key, ncounts = 1)` adds counts for a single key.
 `counter` may be a `Dict`, a `Dictionary`, or an `AbstractVector` indexed by `Int` keys.
+Both return `counter`.
 
 `normalize(counter)` returns a copy of `counter` with values divided by their sum, converting a histogram to a probability distribution.
 `DictTools.normalize!(counter)` does the same in place. Note that `normalize` is also exported by `LinearAlgebra`,
@@ -53,11 +55,9 @@ so if you use both, you must qualify it as `DictTools.normalize`.
 ## Updating values
 
 * `update!(dict, key, func, default)`: if `dict` has `key`, replace its value `v` by `func(v)`. Otherwise, insert `default`.
-* `update!(dict, keys, func, default)`: the same, for each key in the iterable `keys`.
-* `update_map([T=Dictionary], keys, func, default)`: like `count_map`, but using `func` and `default` rather than
-  incrementing and `1`.
-
-All of these take an optional final argument `filt`. Keys for which `filt` returns `false` are skipped.
+  Return `dict`. To update many keys, call it for each key, for example `foreach(k -> update!(dict, k, func, default), keys)`.
+* `update_map([T=Dictionary], keys, func, default, filt = x -> true)`: like `count_map`, but using `func` and `default`
+  rather than incrementing and `1`.
 
 The specialized methods for `Dict` and `Dictionary` are faster than the naive `haskey` / `getindex` / `setindex!`.
 
@@ -73,17 +73,14 @@ But, sometimes it is, and these tools can be useful.
   This avoids the type piracy `Base.Dict(keys, vals) = Dict(zip(keys, vals))`.
 * `baretype(T)`, `baretypeof(x)`: the type `T` (or the type of `x`) with parameters removed, for example `Dict`.
 
-## Functions for `Dictionary` only
+## Mapping keys and combining values
 
-* `map_keys(dict, keymap_func, combine_func = +)`: return a `Dictionary` whose keys are the images of the keys of `dict`
+* `map_keys(dict, keymap_func, combine_func = +)`: return a dictionary (`Dict` or `Dictionary`, the same as `dict`) whose keys are the images of the keys of `dict`
   under `keymap_func`. Values whose keys have the same image are combined with `combine_func`.
   If `dict` represents a probability distribution, and `keymap_func` is many-to-one, this computes a marginal distribution.
   `map_keys!(dest, dict, keymap_func, combine_func = +)` writes into `dest`.
 * `combine_values!(dest, combine_func, key, val)`: if `dest` has `key`, replace its value `v` with `combine_func(val, v)`.
   Otherwise, insert `val`.
-* `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
-* `SparseArray`, `SparseVector`: an experimental, partially implemented array view of a `Dictionary`.
-* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) for `Dictionary`.
 
 ```julia
 julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
@@ -91,3 +88,9 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
   true │ 27
  false │ 10
 ```
+
+## Functions for `Dictionary` only
+
+* `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
+* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 0.3 or 1)
+  for `Dictionary`. These act on the values. They are in a package extension, loaded when you load ZChop.
