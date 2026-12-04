@@ -11,7 +11,9 @@ Main functions:
 * `update!`, `update_map`: insert a default value for a key, or update an existing value with a function.
 * `normalize`, `normalize!`: normalize values so they sum to one.
 * `construct`: construct a `Dict` or `Dictionary` from keys and values with one API.
-* `map_keys`, `map_keys!`, `combine_values!`: map keys and combine values of the preimage (`Dictionary` only).
+* `setvalue!`, `insertnew!`, `deletekey!`, `popkey!`, `mapvalues`, `filtervalues`, `filterkeys`, `dictequal`:
+  operations that work the same way for `AbstractDict` and `AbstractDictionary` (experimental).
+* `map_keys`, `map_keys!`, `combine_values!`: map keys and combine values of the preimage.
 * `collect_sparse`: convert a `Dictionary` representing a sparse vector to a dense `Vector`.
 """
 module DictTools
