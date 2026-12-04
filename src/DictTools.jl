@@ -427,7 +427,9 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
 """
 function map_keys(src::_AbstractDict{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
     KD = isempty(src) ? Base.promote_op(keymap_func, KS) : typeof(keymap_func(first(keys(src))))
-    VD = Base.promote_op(combine_func, VS, VS) # fragile. perhaps best we can do
+    # A value is either a value of `src`, or the result of `combine_func`. `promote_op` is only a guess,
+    # and is `Union{}` if `combine_func` always throws.
+    VD = promote_type(VS, Base.promote_op(combine_func, VS, VS))
     dest = empty(src, KD, VD)
     return map_keys!(dest, src, keymap_func, combine_func)
 end

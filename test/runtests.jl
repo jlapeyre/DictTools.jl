@@ -38,6 +38,10 @@ include("test_interface.jl")
     dm = map_keys!(Dictionary{Bool, Int}(), dd, iseven)
     @test dm[true] == 27 && dm[false] == 10 && length(dm) == 2
     @test map_keys(dd, iseven, max) == Dict(true => 9, false => 7)
+    # combine_func that always throws: value type must not be Union{}
+    @test map_keys(dd, k -> k + 100, (a, b) -> error("collision")) == Dict(k + 100 => v for (k, v) in dd)
+    @test_throws ErrorException map_keys(dd, iseven, (a, b) -> error("collision"))
+    @test map_keys(Dictionary([1, 2], [1, 2]), iseven, /) isa Dictionary{Bool, Float64}
     dc = Dict(1 => 10)
     @test combine_values!(dc, -, 1, 3) === dc
     @test dc == Dict(1 => -7)  # combine_func(val, old_val)
