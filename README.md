@@ -73,17 +73,14 @@ But, sometimes it is, and these tools can be useful.
   This avoids the type piracy `Base.Dict(keys, vals) = Dict(zip(keys, vals))`.
 * `baretype(T)`, `baretypeof(x)`: the type `T` (or the type of `x`) with parameters removed, for example `Dict`.
 
-## Functions for `Dictionary` only
+## Mapping keys and combining values
 
-* `map_keys(dict, keymap_func, combine_func = +)`: return a `Dictionary` whose keys are the images of the keys of `dict`
+* `map_keys(dict, keymap_func, combine_func = +)`: return a dictionary (`Dict` or `Dictionary`, the same as `dict`) whose keys are the images of the keys of `dict`
   under `keymap_func`. Values whose keys have the same image are combined with `combine_func`.
   If `dict` represents a probability distribution, and `keymap_func` is many-to-one, this computes a marginal distribution.
   `map_keys!(dest, dict, keymap_func, combine_func = +)` writes into `dest`.
 * `combine_values!(dest, combine_func, key, val)`: if `dest` has `key`, replace its value `v` with `combine_func(val, v)`.
   Otherwise, insert `val`.
-* `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
-* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 1)
-  for `Dictionary`. These act on the values. They are in a package extension, loaded when you load ZChop.
 
 ```julia
 julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
@@ -91,3 +88,9 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
   true │ 27
  false │ 10
 ```
+
+## Functions for `Dictionary` only
+
+* `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
+* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 1)
+  for `Dictionary`. These act on the values. They are in a package extension, loaded when you load ZChop.

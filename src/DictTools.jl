@@ -352,21 +352,17 @@ function add_counts!(counter::_AbstractDictOrVector{V}, keys, ncounts=one(V)) wh
     return _update_each!(counter, keys, v -> (v + n)::V, n)
 end
 
-# TODO: Implement for Dict
 """
-    combine_values!(dest::Dictionary, combine_func, _key, val, defaultval=val)
+    combine_values!(dest::_AbstractDict, combine_func, key, val, defaultval=val)
+    combine_values!(dest::AbstractVector, combine_func, i::Int, val)
 
-If `dest` contains `_key`, replace the corresponding value `old_val` with `combine_func(val, old_val)`.
-Otherwise, set the value for `_key` to `defaultval`.
+If `dest` contains `key`, replace the corresponding value `old_val` with `combine_func(val, old_val)`.
+Otherwise, set the value for `key` to `defaultval`. Return `dest`.
+
+If `dest` is an `AbstractVector`, then `i` must be a valid index.
 """
-function combine_values!(dest::Dictionary{K, V}, combine_func::F, _key::K, val, defaultval=val) where {K, V, F}
-    (hasval, token) = gettoken(dest, _key)
-    if hasval
-        settokenvalue!(dest, token, combine_func(val, gettokenvalue(dest, token)))
-    else
-        insert!(dest, _key, defaultval)
-    end
-    return dest
+function combine_values!(dest::_AbstractDict, combine_func::F, key, val, defaultval=val) where {F}
+    return update!(dest, key, old_val -> combine_func(val, old_val), defaultval)
 end
 
 function combine_values!(dest::AbstractVector{V}, combine_func::F, _key::Int, val, unused_defaultval=nothing) where {V, F}
@@ -376,12 +372,12 @@ function combine_values!(dest::AbstractVector{V}, combine_func::F, _key::Int, va
 end
 
 """
-    map_keys!(dest::Dictionary, src, keymap_func, combine_func = +)
+    map_keys!(dest, src::_AbstractDict, keymap_func, combine_func = +)
 
 This is the same as `map_keys` except that the destination `dest` is passed as input. Existing values
 in `dest` will be combined with `combine_func`. However `dest` is typically empty when passed to `map_keys!`.
 
-`src` may be any `_AbstractDict`. `dest` may also be an `AbstractVector`, in which case the mapped keys
+`dest` may be a `Dict`, a `Dictionary`, or an `AbstractVector`, in which case the mapped keys
 must be valid indices into `dest`.
 """
 function map_keys!(dest, src, keymap_func::FK, combine_func::FC = +) where {FK,FC}
@@ -397,13 +393,13 @@ end
 # Can also get the max val and use this to allocate just one array
 # The performance difference is often not great
 """
-    map_keys(dict::Dictionary, keymap_func, combine_func = +)
+    map_keys(dict::Union{Dict, Dictionary}, keymap_func, combine_func = +)
 
-Return a `Dictionary` whose keys are the image of `keys(dict)` under `keymap_func` and whose values
+Return a dictionary of the same kind as `dict` (`Dict` or `Dictionary`) whose keys are the image of `keys(dict)` under `keymap_func` and whose values
 are created by accumulating with `combine_func` the values from the preimage of each key in the image of `keymap_func`.
 
 For example, suppose `combine_func` is `+`, and `keymap_func` is `iseven`, and the only even keys in `dict` are in key-value pairs
-`(2, 9)`, `(4, 9)`, `(6, 9)`. Then the output `Dictionary` will contain the key-value pair `(true, 27)`.
+`(2, 9)`, `(4, 9)`, `(6, 9)`. Then the output will contain the key-value pair `(true, 27)`.
 
 `map_keys` is useful for computing a marginal probability distribution.
 If `dict` represents counts or a probability distribution, and `combine_func` is `+` and `keymap_func` is many-to-one for
@@ -417,10 +413,10 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
  false │ 10
 ```
 """
-function map_keys(src::Dictionary{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
+function map_keys(src::_Dict{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
     KD = isempty(src) ? Base.promote_op(keymap_func, KS) : typeof(keymap_func(first(keys(src))))
     VD = Base.promote_op(combine_func, VS, VS) # fragile. perhaps best we can do
-    dest = Dictionary{KD, VD}()
+    dest = baretypeof(src){KD, VD}()
     return map_keys!(dest, src, keymap_func, combine_func)
 end
 

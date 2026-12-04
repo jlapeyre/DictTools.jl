@@ -30,6 +30,18 @@ include("test_aqua.jl")
     @test dm == Dictionary([true, false], [27, 10])
     @test map_keys(Dictionary{Int, Int}(), iseven) == Dictionary{Bool, Int}()
     @test map_keys!(zeros(Int, 2), d, k -> 1 + iseven(k)) == [10, 27]
+    dd = Dict(2 => 9, 4 => 9, 5 => 3, 6 => 9, 7 => 7)
+    @test map_keys(dd, iseven) == Dict(true => 27, false => 10)
+    @test map_keys(dd, iseven) isa Dict{Bool, Int}
+    @test map_keys(Dict{Int, Int}(), iseven) == Dict{Bool, Int}()
+    dm = map_keys!(Dictionary{Bool, Int}(), dd, iseven)
+    @test dm[true] == 27 && dm[false] == 10 && length(dm) == 2
+    @test map_keys(dd, iseven, max) == Dict(true => 9, false => 7)
+    dc = Dict(1 => 10)
+    @test combine_values!(dc, -, 1, 3) === dc
+    @test dc == Dict(1 => -7)  # combine_func(val, old_val)
+    combine_values!(dc, -, 2, 3, 100)
+    @test dc[2] == 100
 end
 
 @testset "DictTools.jl" begin

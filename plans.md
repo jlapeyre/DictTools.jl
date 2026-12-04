@@ -20,8 +20,7 @@ does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop
 * **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
   collided with `SparseArrays`; they are removed with `SparseArray`.
 * **`SparseArray`.** Removed. See todo.md.
-* **`Dictionary`-only functions.** `map_keys`, `map_keys!` (destination), and `combine_values!` support only `Dictionary`
-  (and `AbstractVector` destinations). Add methods for `Dict` so that the common interface is more complete.
+* **`Dictionary`-only functions.** Done: `map_keys`, `map_keys!`, and `combine_values!` support `Dict` too.
 * **`collect_sparse` keyword `neutral_element`** has the same name as the exported function `neutral_element`.
 * **`baretype`, `baretypeof`.** The docstring says there are better solutions. Consider deprecating.
 
