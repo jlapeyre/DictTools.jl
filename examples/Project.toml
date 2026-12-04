@@ -1,0 +1,8 @@
+[deps]
+DictTools = "6033591e-aae9-4c88-8f5f-a341f9ca5325"
+Dictionaries = "85a47980-9c8c-11e8-2b9f-f7ca1fa99fb4"
+OrderedCollections = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
+ZChop = "8603256b-76ad-53fe-b511-38a38e6437cd"
+
+[sources]
+DictTools = {path = ".."}

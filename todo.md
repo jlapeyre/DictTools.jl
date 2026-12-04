@@ -22,3 +22,15 @@ Problems to solve before bringing it back:
 ## `count_map` for integers
 
 `StatsBase.countmap` uses radix sort for large arrays of integers. Consider a similar fast path.
+
+## Gaps in the common interface found while writing the examples
+
+* **In-place filter.** `filter!(f, ::Dict)` passes pairs, `filter!(f, ::Dictionary)` passes values.
+  Add `filtervalues!` and `filterkeys!`. (Examples 03, 06 work around this.)
+* **Grouping.** `update!(d, k, v -> push!(v, x), [x])` appears three times (invert, adjacency lists,
+  components). Consider `push_value!(d, k, x)` or `group_map(f, itr)`.
+* **A new dictionary like `d` from keys and values.** `construct(baretypeof(d), ks, vs)` is awkward.
+  Consider `construct(d, ks, vs)`.
+* **Sort by value / top entries.** `sort!(collect(pairs(d)); by=last, rev=true)` is repeated.
+* **Ordered or not.** No way to ask whether a dictionary keeps insertion order (example 05).
+* `empty(::LittleDict)` returns a `Dict` (OrderedCollections), so results built with `empty` change kind.
