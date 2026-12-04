@@ -59,6 +59,17 @@ end
 
         @test count_map(DT, Int[]) == DT{Int, Int}()
         @test count_map(DT, Int[]) isa DT{Int, Int}
+        # Key types are widened, not converted
+        cm = count_map(DT, Any[1, 2.5, 2.5, 1])
+        @test cm isa DT{Real, Int}
+        @test cm == DictTools.construct(DT, Real[1, 2.5], [2, 2])
+        @test count_map(DT, (1, "a", 1)) isa DT{Any, Int}
+        @test count_map(DT, (x for x in Any[1, 2, 1])) == DictTools.construct(DT, [1, 2], [2, 1])
+        @test count_map(DT, (x for x in Any[1, 2, 1])) isa DT{Int, Int}
+        @test count_map(DT, Any[]) isa DT{Any, Int}
+        @inferred count_map(DT, [1, 2, 2])
+        # Filtered keys do not widen
+        @test count_map(DT, Any[1, 2.5, 3], x -> x isa Int) isa DT{Int, Int}
         @test count_map(DT, "abracadabra", !=('a')) == DictTools.construct(DT, collect("brcd"), [2, 2, 1, 1])
         @test update_map(DT, items, x -> 2x, 1) == DictTools.construct(DT, [0, 1, 2], [2, 2, 1])
 

@@ -246,24 +246,45 @@ end
 Like `count_map`, but instead of incrementing an existing value by one, it is replaced
 by the result of calling `func` on it. Furthermore, the default is `default` rather than `1`.
 
-The key type of the output is `eltype(_keys)` if this is a concrete type. Otherwise it is the type
-of the first element of `_keys`.
+The key type of the output is `eltype(_keys)` if this is a concrete type. Otherwise, the key type
+starts as the type of the first key, and is widened as needed, as `collect` and `map` do.
+For example, the key type of `count_map(Any[1, 2.5])` is `Real`.
 """
-update_map(::Type{DictT}, _keys, func::F, default,
-           filt::F2 = _TRUE_FUNC) where {F, DictT, F2} =
-    update!(DictT{_key_type(_keys), typeof(default)}(), _keys, func, default, filt)
-
-# Key type to use for a dictionary whose keys are taken from `itr`.
-# Prefer a concrete `eltype`. This allows empty input.
-# Otherwise fall back to the type of the first element.
-function _key_type(itr)
-    if Base.IteratorEltype(itr) isa Base.HasEltype
-        T = eltype(itr)
-        isconcretetype(T) && return T
-        isempty(itr) && return T
+function update_map(::Type{DictT}, _keys, func::F, default,
+                    filt::F2 = _TRUE_FUNC) where {F, DictT, F2}
+    if Base.IteratorEltype(_keys) isa Base.HasEltype && isconcretetype(eltype(_keys))
+        return update!(DictT{eltype(_keys), typeof(default)}(), _keys, func, default, filt)
     end
-    return typeof(first(itr))
+    return _update_map_widen(DictT, _keys, func, default, filt)
 end
+
+# The key type is not known in advance. Start with the type of the first key and widen it as needed.
+function _update_map_widen(::Type{DictT}, itr, func::F, default, filt::F2) where {DictT, F, F2}
+    y = iterate(itr)
+    y === nothing && return DictT{eltype(itr), typeof(default)}()
+    (x, state) = y
+    return _update_widen!(DictT{typeof(x), typeof(default)}(), x, state, itr, func, default, filt)
+end
+
+# Process `x`, then the rest of `itr`. If a key does not have the key type of `dict`, copy `dict`
+# to a dictionary with a wider key type, and continue with that. The recursive call is a function barrier.
+function _update_widen!(dict, x, state, itr, func::F, default, filt::F2) where {F, F2}
+    K = keytype(dict)
+    while true
+        if filt(x)
+            x isa K || return _update_widen!(_widen_keys(dict, Base.promote_typejoin(K, typeof(x))),
+                                             x, state, itr, func, default, filt)
+            _update!(dict, x, func, default)
+        end
+        y = iterate(itr, state)
+        y === nothing && return dict
+        (x, state) = y
+    end
+end
+
+# Copy `dict` to a dictionary of the same kind with key type `K`.
+_widen_keys(dict::_AbstractDict, ::Type{K}) where {K} =
+    construct(baretypeof(dict){K, valtype(dict)}, keys(dict), values(dict))
 
 """
     count_map([::Type{T}=Dictionary], itr, filt = x -> true)

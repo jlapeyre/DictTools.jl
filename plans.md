@@ -17,9 +17,7 @@ does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop
   single key `[1, 2]`. Use separate functions (or methods distinguished by something other than the key type).
 * **Return values.** `update!` with a single key returns the new value (or `nothing` if filtered), but with many
   keys returns the dictionary. Make these consistent, probably returning the dictionary.
-* **Key type from mixed input.** For an iterable whose `eltype` is not concrete, `count_map` takes the key type
-  from the first element and converts the rest. `count_map(Any[1, 2.0])` gives `Dictionary{Int,Int}`, and
-  `count_map(Any[1, 2.5])` throws `InexactError`. Consider using `eltype`, or widening as needed.
+* **Key type from mixed input.** Done: the key type is widened as needed, as `collect` does.
 * **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
   collided with `SparseArrays`; they are removed with `SparseArray`.
 * **`SparseArray`.** Removed. See todo.md.
