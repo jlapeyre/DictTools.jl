@@ -21,6 +21,8 @@ export count_map, add_count!, add_counts!, update!, update_map, baretype, barety
 
 export combine_values!, map_keys!, map_keys, collect_sparse
 
+export setvalue!, insertnew!, deletekey!, popkey!, mapvalues, filtervalues, filterkeys, dictequal
+
 import Dictionaries
 using Dictionaries: AbstractDictionary, Dictionary, gettoken, gettokenvalue, settokenvalue!
 
@@ -76,6 +78,14 @@ julia> construct(Dictionary, ["a", "b"], [1, 2])
 """
 construct(::Type{T}, inds, vals) where {T<:AbstractDict} = T(zip(inds, vals))
 construct(::Type{T}, inds, vals) where {T<:AbstractDictionary} = T(inds, vals)
+
+"""
+    construct(::Type{T<:_AbstractDict}, d::_AbstractDict)
+
+Construct a dictionary of type `T` with the keys and values of `d`. This converts between kinds of dictionary,
+for example from a `Dictionary` to a `Dict`.
+"""
+construct(::Type{T}, d::_AbstractDict) where {T<:_AbstractDict} = construct(T, keys(d), values(d))
 
 """
     baretype(::Type{T})
@@ -393,9 +403,9 @@ end
 # Can also get the max val and use this to allocate just one array
 # The performance difference is often not great
 """
-    map_keys(dict::Union{Dict, Dictionary}, keymap_func, combine_func = +)
+    map_keys(dict::_AbstractDict, keymap_func, combine_func = +)
 
-Return a dictionary of the same kind as `dict` (`Dict` or `Dictionary`) whose keys are the image of `keys(dict)` under `keymap_func` and whose values
+Return a dictionary of the same kind as `dict` (as made by `empty`) whose keys are the image of `keys(dict)` under `keymap_func` and whose values
 are created by accumulating with `combine_func` the values from the preimage of each key in the image of `keymap_func`.
 
 For example, suppose `combine_func` is `+`, and `keymap_func` is `iseven`, and the only even keys in `dict` are in key-value pairs
@@ -413,10 +423,10 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
  false │ 10
 ```
 """
-function map_keys(src::_Dict{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
+function map_keys(src::_AbstractDict{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
     KD = isempty(src) ? Base.promote_op(keymap_func, KS) : typeof(keymap_func(first(keys(src))))
     VD = Base.promote_op(combine_func, VS, VS) # fragile. perhaps best we can do
-    dest = baretypeof(src){KD, VD}()
+    dest = empty(src, KD, VD)
     return map_keys!(dest, src, keymap_func, combine_func)
 end
 
@@ -588,5 +598,7 @@ function _fill_dense_vector!(vec, ks, vals, transform_key::F) where {F}
     end
     return vec
 end
+
+include("interface.jl")
 
 end # module DictTools
