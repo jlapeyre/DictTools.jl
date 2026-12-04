@@ -7,8 +7,12 @@
 [![deps](https://juliahub.com/docs/DictTools/deps.svg)](https://juliahub.com/ui/Packages/DictTools/2Dg1l?t=2)
 [![version](https://juliahub.com/docs/DictTools/version.svg)](https://juliahub.com/ui/Packages/DictTools/2Dg1l)
 
-Tools for working with `Dict` and [`Dictionaries.Dictionary`](https://github.com/andyferris/Dictionaries.jl),
-mostly through a common interface. The main features are counting items (`count_map`, `add_counts!`)
+Tools for working with `Dict` and [`Dictionaries.Dictionary`](https://github.com/andyferris/Dictionaries.jl)
+through a common interface. Code written with these functions works the same way with any `AbstractDict`
+(`Dict`, `IdDict`, `OrderedDict`, ...) or `AbstractDictionary` (`Dictionary`, `UnorderedDictionary`, ...).
+The test suite checks this for seven kinds of dictionary.
+
+The package also has tools for counting items (`count_map`, `add_counts!`)
 and updating values with a function (`update!`, `update_map`).
 Some functions also accept an `AbstractVector`, treating its indices as keys.
 
@@ -63,19 +67,47 @@ The specialized methods for `Dict` and `Dictionary` are faster than the naive `h
 
 ## A common interface to `Dict` and `Dictionary`
 
-In general, it is often not worth the trouble to support both `Dict` and `Dictionary` with a single interface.
-But, sometimes it is, and these tools can be useful.
+`Dict` and `Dictionary` look alike, but some of the same operations behave differently, or work for only one of them.
+So code that accepts a dictionary usually supports only one kind, or has separate code for each.
+DictTools provides functions that work the same way for both.
+
+The names of the functions in this section are experimental, and may change.
+
+### Operations that differ, and what to use instead
+
+| Operation | `Dict` (`AbstractDict`) | `Dictionary` (`AbstractDictionary`) | Use |
+|---|---|---|---|
+| `for x in d`, `collect(d)`, `eltype(d)` | pairs `k => v` | values | `pairs(d)`, `values(d)` |
+| `sum(d)`, `x in d` | on pairs | on values | `sum(values(d))`, `x in values(d)` |
+| `d[k] = v` for a new key `k` | inserts | error | `setvalue!(d, k, v)` |
+| insert a new key; error if present | no function | `insert!(d, k, v)` | `insertnew!(d, k, v)` |
+| `delete!(d, k)` for a missing key | does nothing | error | `deletekey!(d, k)` |
+| `pop!(d, k)` | works | no method | `popkey!(d, k)`, `popkey!(d, k, default)` |
+| `map(f, d)` | error | maps the values | `mapvalues(f, d)` |
+| `filter(f, d)` | `f` gets a pair | `f` gets a value | `filtervalues(f, d)`, `filterkeys(f, d)` |
+| `a == b`, `isequal(a, b)` | key order does not matter | key order matters | `dictequal(a, b)` |
+| construct from keys and values | `Dict(zip(ks, vs))` | `Dictionary(ks, vs)` | `construct(T, ks, vs)` |
+| convert another dictionary | `Dict(d)` fails for a `Dictionary` | `Dictionary(d)` | `construct(T, d)` |
+
+`mapvalues`, `filtervalues`, `filterkeys`, `normalize`, and `map_keys` return the same kind of dictionary as their input.
+
+### Operations that already work the same way
+
+`d[k]` for an existing key, `get`, `get!`, `haskey`, `keys`, `values`, `pairs`, `length`, `isempty`,
+`keytype`, `valtype`, `d[k] = v` for an existing key, `empty!`, `copy`, `merge`, `merge!`, `mergewith`,
+`argmax`, `findmax`, and `empty(d, K, V)`, which makes a new empty dictionary of the same kind with
+key type `K` and value type `V`. (But `empty` for `OrderedCollections.LittleDict` returns a `Dict`.)
+
+### Other tools
 
 * `_AbstractDict{K, V}`: `Union{AbstractDict{K, V}, AbstractDictionary{K, V}}`. The leading `_` does not
   mean that it is private; it distinguishes the name from `AbstractDict`.
 * `_Dict{K, V}`: `Union{Dict{K, V}, Dictionary{K, V}}`.
-* `construct(T, keys, vals)`: construct a `Dict` or a `Dictionary` from keys and values.
-  This avoids the type piracy `Base.Dict(keys, vals) = Dict(zip(keys, vals))`.
 * `baretype(T)`, `baretypeof(x)`: the type `T` (or the type of `x`) with parameters removed, for example `Dict`.
 
 ## Mapping keys and combining values
 
-* `map_keys(dict, keymap_func, combine_func = +)`: return a dictionary (`Dict` or `Dictionary`, the same as `dict`) whose keys are the images of the keys of `dict`
+* `map_keys(dict, keymap_func, combine_func = +)`: return a dictionary of the same kind as `dict`, whose keys are the images of the keys of `dict`
   under `keymap_func`. Values whose keys have the same image are combined with `combine_func`.
   If `dict` represents a probability distribution, and `keymap_func` is many-to-one, this computes a marginal distribution.
   `map_keys!(dest, dict, keymap_func, combine_func = +)` writes into `dest`.
