@@ -7,8 +7,8 @@ through a common interface.
 The union `_AbstractDict` includes both `AbstractDict` and `AbstractDictionary`.
 
 Main functions:
-* `count_map`, `add_counts!`: count occurrences of items.
-* `update!`, `update_map`: insert a default value, or update an existing value with a function.
+* `count_map`, `add_count!`, `add_counts!`: count occurrences of items.
+* `update!`, `update_map`: insert a default value for a key, or update an existing value with a function.
 * `normalize`, `normalize!`: normalize values so they sum to one.
 * `construct`: construct a `Dict` or `Dictionary` from keys and values with one API.
 * `map_keys`, `map_keys!`, `combine_values!`: map keys and combine values of the preimage (`Dictionary` only).
@@ -16,7 +16,7 @@ Main functions:
 """
 module DictTools
 
-export count_map, add_counts!, update!, update_map, baretype, baretypeof, normalize,
+export count_map, add_count!, add_counts!, update!, update_map, baretype, baretypeof, normalize,
     construct
 
 export combine_values!, map_keys!, map_keys, collect_sparse
@@ -169,16 +169,15 @@ end
 end
 
 """
-    update!(dict::_AbstractDict, _key, func, default, filt = x -> true)
-    update!(dict::_AbstractDict, _keys, func, default, filt = x -> true)
+    update!(dict::_AbstractDict, key, func, default)
 
-If `dict` has key `_key`, replace the value by the result of calling `func` on the value.
-Otherwise insert `default` for `_key`. If `filt(_key)` is `false`, do nothing.
+If `dict` has key `key`, replace the value by the result of calling `func` on the value.
+Otherwise insert `default` for `key`. Return `dict`.
 
-In the second form, do this for each key in the iterable `_keys`, and return `dict`.
+`key` is converted to the key type of `dict`.
 
-The first form is used if `_key` is of the key type of `dict`. Otherwise `_key` is treated
-as an iterable of keys. So, if the key type is, for example, `Any`, the second form can not be used.
+To update many keys, call `update!` for each key, for example with `foreach`.
+To make a new dictionary from many keys, use `update_map`.
 
 Specialized, fast methods are defined for `Dict` and `AbstractDictionary`. Other subtypes of
 `_AbstractDict` use a generic method.
@@ -187,53 +186,43 @@ Specialized, fast methods are defined for `Dict` and `AbstractDictionary`. Other
 ```julia-repl
 julia> d = Dict("a" => 1);
 
-julia> update!(d, ["a", "b"], x -> x + 10, 0)
-Dict{String, Int64} with 2 entries:
+julia> update!(d, "a", x -> x + 10, 0)
+Dict{String, Int64} with 1 entry:
   "a" => 11
+
+julia> foreach(k -> update!(d, k, x -> x + 10, 0), ["a", "b"])
+
+julia> d
+Dict{String, Int64} with 2 entries:
+  "a" => 21
   "b" => 0
 ```
 """
-@inline function update!(dict::_AbstractDict{T,V}, _key::T, func::F, default,
-                         filt::F2 = _TRUE_FUNC) where {F, T, V, F2}
-    filt(_key) || return
-    _update!(dict, _key, func, default)
-end
-
-function update!(dict::_AbstractDict{T}, _keys, func::F, default,
-                 filt::F2 = _TRUE_FUNC) where {F, T, F2}
-    for _key::T in _keys
-        filt(_key) || continue
-        update!(dict, _key, func, default)
-    end
+@inline function update!(dict::_AbstractDict, key, func::F, default) where {F}
+    _update!(dict, convert(keytype(dict), key), func, default)
     return dict
 end
 
 """
-    update!(v::AbstractVector, _key::Int, func, _ignore=nothing, filt = x -> true)
+    update!(v::AbstractVector, i::Integer, func, _ignore=nothing)
 
-Update the value of `v` at index `_key` by calling `func` on it. That is,
-set `v[_key] = func(v[_key])`. If `filt(_key)` is `false`, do nothing.
+Update the value of `v` at index `i` by calling `func` on it. That is,
+set `v[i] = func(v[i])`. Return `v`.
+
+The fourth argument is ignored. It allows the same call as for a dictionary.
 """
-function update!(v::AbstractVector{V}, _key::Int, func::F, _ignore=nothing,
-                 filt::F2 = _TRUE_FUNC) where {F, V, F2}
-    filt(_key) || return
-    @boundscheck checkbounds(v, _key)
-    @inbounds v[_key] = func(v[_key])
+function update!(v::AbstractVector, i::Integer, func::F, _ignore=nothing) where {F}
+    v[i] = func(v[i])
+    return v
 end
 
-"""
-    update!(v::AbstractVector, _keys, func, _ignore=nothing, filt = x -> true)
-
-Call `update!(v, k, func)` for each `k::Int` in iterable `_keys` for which `filt(k)` is `true`.
-Return `v`.
-"""
-function update!(v::AbstractVector{V}, _keys, func::F, _ignore=nothing,
-                 filt::F2 = _TRUE_FUNC) where {F, V, F2}
-    for k::Int in _keys
+# Call `update!` for each key in `itr` for which `filt` returns `true`. Return `counter`.
+function _update_each!(counter, itr, func::F, default, filt::F2 = _TRUE_FUNC) where {F, F2}
+    for k in itr
         filt(k) || continue
-        update!(v, k, func, _ignore)
+        update!(counter, k, func, default)
     end
-    return v
+    return counter
 end
 
 function update_map(_keys, func::F, default, filt::F2 = _TRUE_FUNC) where {F, F2}
@@ -253,7 +242,7 @@ For example, the key type of `count_map(Any[1, 2.5])` is `Real`.
 function update_map(::Type{DictT}, _keys, func::F, default,
                     filt::F2 = _TRUE_FUNC) where {F, DictT, F2}
     if Base.IteratorEltype(_keys) isa Base.HasEltype && isconcretetype(eltype(_keys))
-        return update!(DictT{eltype(_keys), typeof(default)}(), _keys, func, default, filt)
+        return _update_each!(DictT{eltype(_keys), typeof(default)}(), _keys, func, default, filt)
     end
     return _update_map_widen(DictT, _keys, func, default, filt)
 end
@@ -323,14 +312,29 @@ count_map(itr, filt::F2 = _TRUE_FUNC) where {F2} = count_map(Dictionary, itr, fi
 
 
 """
-    add_counts!(counter::Union{_AbstractDict{<:Any,V}, AbstractVector{V}}, itr, ncounts=one(V)) where V
+    add_count!(counter::Union{_AbstractDict{<:Any,V}, AbstractVector{V}}, key, ncounts=one(V)) where V
 
-Add `ncounts` counts to `counter` for each key in `itr`. If `ncounts` is omitted,
+Add `ncounts` counts to `counter` for `key`. If `key` is not present, its count is `ncounts`.
+Return `counter`.
+
+If `counter` is an `AbstractVector`, then `key` must be an `Int` index into `counter`.
+
+See also `add_counts!`.
+"""
+function add_count!(counter::_AbstractDictOrVector{V}, key, ncounts=one(V)) where V
+    n = convert(V, ncounts)
+    return update!(counter, key, v -> (v + n)::V, n)
+end
+
+"""
+    add_counts!(counter::Union{_AbstractDict{<:Any,V}, AbstractVector{V}}, keys, ncounts=one(V)) where V
+
+Add `ncounts` counts to `counter` for each key in the iterable `keys`. If `ncounts` is omitted,
 add one count for each key. Return `counter`.
 
-If `counter` is an `AbstractVector`, then `itr` must produce `Int` indices into `counter`.
+If `counter` is an `AbstractVector`, then `keys` must produce `Int` indices into `counter`.
 
-`itr` must not be of the key type of `counter`. See `update!`.
+See also `add_count!`, `count_map`.
 
 # Examples
 ```julia-repl
@@ -343,14 +347,10 @@ julia> add_counts!(cm, [2, 3])
  3 │ 1
 ```
 """
-function add_counts!(counter::_AbstractDictOrVector{V}, itr, ncounts) where V
-    update!(counter, itr, v -> (v + V(ncounts)), V(ncounts))
+function add_counts!(counter::_AbstractDictOrVector{V}, keys, ncounts=one(V)) where V
+    n = convert(V, ncounts)
+    return _update_each!(counter, keys, v -> (v + n)::V, n)
 end
-
-# Separating this seems slightly more efficient than using a default value for
-# counts above. This should not be the case.
-add_counts!(counter::_AbstractDictOrVector{V}, itr) where {V} =
-    update!(counter, itr, v -> (v + one(V))::V, one(V))
 
 # TODO: Implement for Dict
 """

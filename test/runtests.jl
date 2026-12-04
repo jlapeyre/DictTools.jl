@@ -74,12 +74,25 @@ end
         @test update_map(DT, items, x -> 2x, 1) == DictTools.construct(DT, [0, 1, 2], [2, 2, 1])
 
         d = DictTools.construct(DT, ["a"], [1])
-        @test update!(d, ["a", "b"], x -> x + 10, 0) === d
+        @test update!(d, "a", x -> x + 10, 0) === d
+        @test update!(d, "b", x -> x + 10, 0) === d
         @test d == DictTools.construct(DT, ["a", "b"], [11, 0])
-        update!(d, "b", x -> x + 1, 0)
+        @test add_count!(d, "b") === d
         @test d["b"] == 1
-        update!(d, "b", x -> x + 1, 0, !=("b"))
-        @test d["b"] == 1
+        add_count!(d, "c", 3)
+        @test d["c"] == 3
+        @test_throws MethodError update!(d, 1, x -> x + 1, 0) # key can not be converted
+
+        # Keys of type Any: one key is one key, even if it is a collection
+        da = DT{Any, Int}()
+        add_count!(da, [1, 2])
+        @test da == DictTools.construct(DT, Any[[1, 2]], [1])
+        add_counts!(da, [1, 2])
+        @test da == DictTools.construct(DT, Any[[1, 2], 1, 2], [1, 1, 1])
+        # Key is converted to the key type
+        df = DT{Float64, Int}()
+        add_count!(df, 1)
+        @test df == DictTools.construct(DT, [1.0], [1])
     end
 
     ks = ["a", "b", "d"]
@@ -120,6 +133,11 @@ end
     @test v == [2, 0, 1]
     add_counts!(v, [2], 5)
     @test v == [2, 5, 1]
+    @test add_count!(v, 3) === v
+    @test v == [2, 5, 2]
+    @test update!(v, 1, x -> 10x) === v
+    @test v == [20, 5, 2]
+    @test_throws BoundsError add_count!(v, 4)
     @test normalize([1, 3]) == [0.25, 0.75]
     w = [1.0, 3.0]
     DictTools.normalize!(w)

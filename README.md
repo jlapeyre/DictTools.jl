@@ -43,8 +43,10 @@ Dict{Char, Int64} with 4 entries:
 * It is built on `update!`, which updates values with a function.
 * It does not use radix sort to optimize the case that the data are `Int`s.
 
-`add_counts!(counter, itr, ncounts = 1)` adds `ncounts` counts to `counter` for each key in `itr`.
+`add_counts!(counter, keys, ncounts = 1)` adds `ncounts` counts to `counter` for each key in `keys`.
+`add_count!(counter, key, ncounts = 1)` adds counts for a single key.
 `counter` may be a `Dict`, a `Dictionary`, or an `AbstractVector` indexed by `Int` keys.
+Both return `counter`.
 
 `normalize(counter)` returns a copy of `counter` with values divided by their sum, converting a histogram to a probability distribution.
 `DictTools.normalize!(counter)` does the same in place. Note that `normalize` is also exported by `LinearAlgebra`,
@@ -53,11 +55,9 @@ so if you use both, you must qualify it as `DictTools.normalize`.
 ## Updating values
 
 * `update!(dict, key, func, default)`: if `dict` has `key`, replace its value `v` by `func(v)`. Otherwise, insert `default`.
-* `update!(dict, keys, func, default)`: the same, for each key in the iterable `keys`.
-* `update_map([T=Dictionary], keys, func, default)`: like `count_map`, but using `func` and `default` rather than
-  incrementing and `1`.
-
-All of these take an optional final argument `filt`. Keys for which `filt` returns `false` are skipped.
+  Return `dict`. To update many keys, call it for each key, for example `foreach(k -> update!(dict, k, func, default), keys)`.
+* `update_map([T=Dictionary], keys, func, default, filt = x -> true)`: like `count_map`, but using `func` and `default`
+  rather than incrementing and `1`.
 
 The specialized methods for `Dict` and `Dictionary` are faster than the naive `haskey` / `getindex` / `setindex!`.
 

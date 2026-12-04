@@ -11,12 +11,11 @@ does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop
 
 ## API changes
 
-* **One key or many keys.** `update!(dict, x, ...)` and `add_counts!(dict, x)` treat `x` as a single key if it is
-  of the key type of `dict`, and otherwise as an iterable of keys. This fails silently when the key type is
-  `Any` or when keys are themselves collections. For example `add_counts!(Dict{Any,Int}(), [1, 2])` inserts the
-  single key `[1, 2]`. Use separate functions (or methods distinguished by something other than the key type).
-* **Return values.** `update!` with a single key returns the new value (or `nothing` if filtered), but with many
-  keys returns the dictionary. Make these consistent, probably returning the dictionary.
+* **One key or many keys.** Done. `update!` takes one key and returns the dictionary, as `setindex!` and
+  `insert!` do. `add_count!` adds to one key, `add_counts!` to each key in an iterable; the name, not the key
+  type, decides. `filt` remains only on `count_map` and `update_map`. A convenient many-key form of `update!`
+  could be added later.
+* **Return values.** Done: `update!`, `add_count!`, `add_counts!` return the container.
 * **Key type from mixed input.** Done: the key type is widened as needed, as `collect` does.
 * **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
   collided with `SparseArrays`; they are removed with `SparseArray`.
