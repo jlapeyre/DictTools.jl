@@ -132,6 +132,15 @@ end
     @test zchop!(d) === d
     @test d == Dictionary([1, 2], [0.0, 1.0])
     d = Dictionary([1], [1.23456])
-    nchop!(d; digits=2)
+    @test nchop!(d; digits=2) === d
     @test d == Dictionary([1], [1.23])
+    # rtol is relative to the largest value
+    @test zchop(Dictionary([1, 2], [1e-3, 1e3]); rtol=1e-5) == Dictionary([1, 2], [0.0, 1e3])
+    # The result does not share keys with the input
+    d = Dictionary([1, 2], [1e-20, 1.0])
+    dz = zchop(d)
+    insert!(dz, 3, 1.0)
+    @test !haskey(d, 3)
+    # Nested in an array
+    @test zchop([Dictionary([1], [1e-20])]) == [Dictionary([1], [0.0])]
 end

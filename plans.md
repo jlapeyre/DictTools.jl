@@ -3,26 +3,11 @@
 Release 0.2.4 cleaned up packaging, tests, CI, and docs, and fixed bugs without changing the API.
 The items below change the API, so they go in a breaking release (0.3.0).
 
-## Move ZChop support for `Dictionary` to an extension of ZChop
+## ZChop support for `Dictionary`: done
 
-DictTools adds methods for `Dictionary` to two private functions in ZChop 0.3:
-
-* `ZChop._copy(d::Dictionary)`: ZChop's non-mutating `zchop` and `nchop` copy the input with `_copy`,
-  then modify the copy in place with `applyf!`.
-* `ZChop.applyf!(func, d::Dictionary, ...)`: apply `func` to each value. The method here works on the
-  underlying values vector directly, which is much faster than the generic fallback.
-
-Problems:
-
-* These are type piracy: DictTools owns neither the functions nor `Dictionary`. Aqua's piracy test is
-  marked broken because of them.
-* ZChop 1.0 removes `_copy` and `applyf!`. DictTools then fails to load with
-  `UndefVarError: _copy not defined in ZChop`. This is why ZChop compat is still `"0.3"`.
-
-Plan: add a package extension `ZChopDictionariesExt` to ZChop (weak dependency on Dictionaries). It defines
-`zchop`, `zchop!`, `nchop`, `nchop!` for `AbstractDictionary`, using the ZChop 1.0 interface ("to support
-a new type, add methods to `zchop` and `nchop`"). Then remove the ZChop methods and the ZChop dependency
-from DictTools. ZChop 1.0 requires Julia 1.10, which DictTools already requires.
+Moved to the package extension `DictToolsZChopExt` in DictTools, using the public ZChop 1.0 interface.
+ZChop is now a weak dependency. (We decided DictTools, not ZChop, should hold the extension, so that ZChop
+does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop 1.0 is registered.
 
 ## API changes
 

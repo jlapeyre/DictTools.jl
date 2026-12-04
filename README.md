@@ -82,7 +82,8 @@ But, sometimes it is, and these tools can be useful.
 * `combine_values!(dest, combine_func, key, val)`: if `dest` has `key`, replace its value `v` with `combine_func(val, v)`.
   Otherwise, insert `val`.
 * `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
-* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) for `Dictionary`.
+* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 1)
+  for `Dictionary`. These act on the values. They are in a package extension, loaded when you load ZChop.
 
 ```julia
 julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)

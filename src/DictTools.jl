@@ -23,7 +23,6 @@ export combine_values!, map_keys!, map_keys, collect_sparse
 
 import Dictionaries
 using Dictionaries: AbstractDictionary, Dictionary, gettoken, gettokenvalue, settokenvalue!
-import ZChop
 
 
 const _TRUE_FUNC = _ -> true
@@ -571,31 +570,6 @@ function _fill_dense_vector!(vec, ks, vals, transform_key::F) where {F}
         vec[ind] = val
     end
     return vec
-end
-
-# Note: The following methods extend private functions in ZChop, and are type piracy.
-# They will be moved to an extension of ZChop. See plans.md.
-
-# ZChop copies the input with `_copy` and then modifies the copy with `applyf!`.
-ZChop._copy(d::Dictionary{<:Any, <:Number}) = copy(d)
-
-"""
-    zchop(d::Dictionary, args...)
-    zchop!(d::Dictionary, args...)
-    nchop(d::Dictionary, args...; kwargs...)
-    nchop!(d::Dictionary, args...; kwargs...)
-
-Apply `zchop`, `zchop!`, `nchop`, `nchop!` to each value of `d`. The keys
-are not altered.
-"""
-ZChop.zchop
-
-import ZChop: zchop, zchop!, nchop!, nchop
-
-# The fallback method for zchop(::Dictionary) is very slow. This is very fast.
-function ZChop.applyf!(func, dict::Dictionary, args...; kwargs...)
-    ZChop.applyf!(func, dict.values, args...; kwargs...)
-    return dict
 end
 
 end # module DictTools
