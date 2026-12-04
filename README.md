@@ -92,5 +92,5 @@ julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
 ## Functions for `Dictionary` only
 
 * `collect_sparse(dict)`: convert `dict`, representing a sparse vector, to a dense `Vector`.
-* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 1)
+* Methods of `zchop`, `zchop!`, `nchop`, `nchop!` from [ZChop.jl](https://github.com/jlapeyre/ZChop.jl) (version 0.3 or 1)
   for `Dictionary`. These act on the values. They are in a package extension, loaded when you load ZChop.

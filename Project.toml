@@ -14,5 +14,5 @@ DictToolsZChopExt = "ZChop"
 
 [compat]
 Dictionaries = "0.3, 0.4"
-ZChop = "1"
+ZChop = "0.3, 1"
 julia = "1.10"

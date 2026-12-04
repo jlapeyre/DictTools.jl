@@ -5,9 +5,10 @@ The items below change the API, so they go in a breaking release (0.3.0).
 
 ## ZChop support for `Dictionary`: done
 
-Moved to the package extension `DictToolsZChopExt` in DictTools, using the public ZChop 1.0 interface.
+Moved to the package extension `DictToolsZChopExt` in DictTools. It adds methods only to the public
+functions `zchop`, `zchop!`, `nchop`, `nchop!`, so it works with ZChop 0.3 and 1.
 ZChop is now a weak dependency. (We decided DictTools, not ZChop, should hold the extension, so that ZChop
-does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop 1.0 is registered.
+does not depend on DictTools.)
 
 ## API changes
 

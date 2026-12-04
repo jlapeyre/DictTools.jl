@@ -3,7 +3,7 @@ using DictTools: _AbstractDict, _insert!, _set!, empty_or_similar, collect_spars
 using Dictionaries: Dictionary, IndexError
 
 using Test
-using ZChop: zchop, zchop!, nchop, nchop!
+using ZChop: ZChop, zchop, zchop!, nchop, nchop!
 
 include("test_jet.jl")
 include("test_aqua.jl")
@@ -175,13 +175,26 @@ end
     d = Dictionary([1], [1.23456])
     @test nchop!(d; digits=2) === d
     @test d == Dictionary([1], [1.23])
-    # rtol is relative to the largest value
-    @test zchop(Dictionary([1, 2], [1e-3, 1e3]); rtol=1e-5) == Dictionary([1, 2], [0.0, 1e3])
-    # The result does not share keys with the input
-    d = Dictionary([1, 2], [1e-20, 1.0])
-    dz = zchop(d)
-    insert!(dz, 3, 1.0)
-    @test !haskey(d, 3)
-    # Nested in an array
-    @test zchop([Dictionary([1], [1e-20])]) == [Dictionary([1], [0.0])]
+    # eps given explicitly. This must not be ambiguous with ZChop 0.3's zchop(x::Any, eps::Real)
+    @test zchop(Dictionary([1, 2], [1e-3, 1.0]), 1e-2) == Dictionary([1, 2], [0.0, 1.0])
+    d = Dictionary([1, 2], [1e-3, 1.0])
+    @test zchop!(d, 1e-2) === d
+    @test d == Dictionary([1, 2], [0.0, 1.0])
+    @test nchop(Dictionary([1], [1.23456]), RoundDown; digits=1) == Dictionary([1], [1.2])
+end
+
+# Features of ZChop 1 only
+@testset "ZChop 1" begin
+    if pkgversion(ZChop) >= v"1"
+        @test zchop(Dictionary([1, 2], [1e-20, 1.0]), nothing) == Dictionary([1, 2], [0.0, 1.0])
+        # rtol is relative to the largest value
+        @test zchop(Dictionary([1, 2], [1e-3, 1e3]); rtol=1e-5) == Dictionary([1, 2], [0.0, 1e3])
+        # The result does not share keys with the input
+        d = Dictionary([1, 2], [1e-20, 1.0])
+        dz = zchop(d)
+        insert!(dz, 3, 1.0)
+        @test !haskey(d, 3)
+        # Nested in an array
+        @test zchop([Dictionary([1], [1e-20])]) == [Dictionary([1], [0.0])]
+    end
 end
