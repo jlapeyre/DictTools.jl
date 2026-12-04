@@ -17,11 +17,13 @@ does not depend on DictTools.) Registering DictTools 0.3.0 must wait until ZChop
   could be added later.
 * **Return values.** Done: `update!`, `add_count!`, `add_counts!` return the container.
 * **Key type from mixed input.** Done: the key type is widened as needed, as `collect` does.
-* **Name collisions with exports.** `normalize` collides with `LinearAlgebra.normalize`. `SparseVector` and `nnz`
+* **Name collisions with exports.** Decided: keep exporting `normalize`, though it collides with
+  `LinearAlgebra.normalize`. It is a different operation (divide by the sum, not scale to unit 2-norm), so it
+  should not extend that function, and resolving a collision is up to the caller. `SparseVector` and `nnz`
   collided with `SparseArrays`; they are removed with `SparseArray`.
 * **`SparseArray`.** Removed. See todo.md.
 * **`Dictionary`-only functions.** Done: `map_keys`, `map_keys!`, and `combine_values!` support `Dict` too.
-* **`collect_sparse` keyword `neutral_element`** has the same name as the exported function `neutral_element`.
+* **`collect_sparse` keyword `neutral_element`.** Resolved: the function `neutral_element` is removed with `SparseArray`.
 * **`baretype`, `baretypeof`.** The docstring says there are better solutions. Consider deprecating.
 
 ## Internals
