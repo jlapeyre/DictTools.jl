@@ -1,23 +1,26 @@
 using DictTools
 using DictTools: _AbstractDict, _insert!, _set!, empty_or_similar, collect_sparse
 using Dictionaries: Dictionary, IndexError
+using DictTools: SparseArray, nnz
 
 using Test
+using ZChop: zchop, zchop!, nchop, nchop!
 
-@static if Base.VERSION >= v"1.7"
-    include("test_jet.jl")
-    include("test_aqua.jl")
-end
+include("test_jet.jl")
+include("test_aqua.jl")
 
 @testset "collect_sparse, map_keys" begin
     d = Dictionary([2, 4, 6], [1.0, 2.0, 3.1])
     v = collect_sparse(d)
     @test v == [0.0, 1.0, 0.0, 2.0, 0.0, 3.1]
-    if VERSION < v"1.8-"
-        @test_throws ArgumentError collect_sparse(Dictionary{Int, Int}())
-    else
-        @test_throws MethodError collect_sparse(Dictionary{Int, Int}())
-    end
+    @test collect_sparse(Dictionary{Int, Int}()) == Int[]
+    @test collect_sparse(Dictionary{Int, Int}(); transform = x -> x + 1) isa Vector{Int}
+    @test_throws DomainError collect_sparse(Dictionary([0, 2], [1.0, 2.0]))
+    @test_throws DomainError collect_sparse(Dictionary([1, 2], [1.0, 2.0]); transform = x -> x - 1)
+    # Element type is promoted. Values are not converted to the type of the neutral element.
+    @test collect_sparse(Dictionary([1, 3], [1.5, 2.0]); neutral_element=Val(7)) == [1.5, 7.0, 2.0]
+    @test collect_sparse(Dictionary([1, 3], [1.5, 2.0]); neutral_element=7) == [1.5, 7.0, 2.0]
+    @test collect_sparse(Dictionary([1, 3], [1, 2]); max_ind=4) == [1, 0, 2, 0]
     v = collect_sparse(d; neutral_element=Val(7.2))
     @test v == [7.2, 1.0, 7.2, 2.0, 7.2, 3.1]
     v = collect_sparse(d; transform = x -> x + 1)
@@ -26,6 +29,20 @@ end
     d = Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7])
     dm = map_keys(d, iseven)
     @test dm == Dictionary([true, false], [27, 10])
+    @test map_keys(Dictionary{Int, Int}(), iseven) == Dictionary{Bool, Int}()
+    @test map_keys!(zeros(Int, 2), d, k -> 1 + iseven(k)) == [10, 27]
+end
+
+@testset "SparseArray" begin
+    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1.0, 2.0]))
+    @test size(sv) == (3,)
+    @test nnz(sv) == 2
+    @test collect(sv) == [1.0, 0.0, 2.0]
+    sv = SparseArray{Float64, 1}(Dictionary([1, 3], [1, 2]), x -> x + 1, 5.0)
+    @test size(sv) == (4,)
+    @test collect(sv) == [5.0, 1.0, 5.0, 2.0]
+    @test collect(sv) isa Vector{Float64}
+    @test_throws DomainError SparseArray{Float64, 1}(Dictionary([0, 3], [1.0, 2.0]))
 
 end
 
@@ -53,6 +70,19 @@ end
         cm2 = count_map(DT, items, iseven)
         exp_cm2 = DictTools.construct(DT, [0, 2], [2, 1])
         @test cm2 == exp_cm2
+
+        @test count_map(DT, Int[]) == DT{Int, Int}()
+        @test count_map(DT, Int[]) isa DT{Int, Int}
+        @test count_map(DT, "abracadabra", !=('a')) == DictTools.construct(DT, collect("brcd"), [2, 2, 1, 1])
+        @test update_map(DT, items, x -> 2x, 1) == DictTools.construct(DT, [0, 1, 2], [2, 2, 1])
+
+        d = DictTools.construct(DT, ["a"], [1])
+        @test update!(d, ["a", "b"], x -> x + 10, 0) === d
+        @test d == DictTools.construct(DT, ["a", "b"], [11, 0])
+        update!(d, "b", x -> x + 1, 0)
+        @test d["b"] == 1
+        update!(d, "b", x -> x + 1, 0, !=("b"))
+        @test d["b"] == 1
     end
 
     ks = ["a", "b", "d"]
@@ -85,4 +115,37 @@ end
     v_e = empty_or_similar(v, Int, eltype(v))
     @test ! isempty(v_e)
     @test isa(v_e, Vector{Float64})
+end
+
+@testset "AbstractVector counters" begin
+    v = zeros(Int, 3)
+    @test add_counts!(v, [1, 1, 3]) === v
+    @test v == [2, 0, 1]
+    add_counts!(v, [2], 5)
+    @test v == [2, 5, 1]
+    @test normalize([1, 3]) == [0.25, 0.75]
+    w = [1.0, 3.0]
+    DictTools.normalize!(w)
+    @test w == [0.25, 0.75]
+end
+
+@testset "misc" begin
+    @test baretype(Dict{Int, String}) === Dict
+    @test baretype(Dictionary{Int, String}) === Dictionary
+    @test baretypeof([1]) === Array
+    d = Dictionary([1, 2], [1.0, 3.0])
+    DictTools.normalize!(d)
+    @test d == Dictionary([1, 2], [0.25, 0.75])
+end
+
+@testset "ZChop" begin
+    d = Dictionary([1, 2], [1e-20, 1.0])
+    @test zchop(d) == Dictionary([1, 2], [0.0, 1.0])
+    @test d == Dictionary([1, 2], [1e-20, 1.0]) # not modified
+    @test nchop(Dictionary([1], [1.23456]); digits=2) == Dictionary([1], [1.23])
+    @test zchop!(d) === d
+    @test d == Dictionary([1, 2], [0.0, 1.0])
+    d = Dictionary([1], [1.23456])
+    nchop!(d; digits=2)
+    @test d == Dictionary([1], [1.23])
 end

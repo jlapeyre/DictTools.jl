@@ -1,18 +1,22 @@
 """
     module DictTools
 
-Some tools to support Dict and Dictionary (and their abstract supertypes.)
+Tools for working with `Dict` and `Dictionaries.Dictionary` (and their abstract supertypes)
+through a common interface.
 
-`_AbstractDict` is a `Union`. A few pirate methods are made so that their
-APIs are closer.
+The union `_AbstractDict` includes both `AbstractDict` and `AbstractDictionary`.
 
-Applications are `count_map`, `update_map`, `update!`.
-* `hist_to_dist`
-* `add_counts!`
+Main functions:
+* `count_map`, `add_counts!`: count occurrences of items.
+* `update!`, `update_map`: insert a default value, or update an existing value with a function.
+* `normalize`, `normalize!`: normalize values so they sum to one.
+* `construct`: construct a `Dict` or `Dictionary` from keys and values with one API.
+* `map_keys`, `map_keys!`, `combine_values!`: map keys and combine values of the preimage (`Dictionary` only).
+* `collect_sparse`: convert a `Dictionary` representing a sparse vector to a dense `Vector`.
 """
 module DictTools
 
-export count_map, add_counts!, update!, update_map, baretype, baretypeof, add_counts!, normalize,
+export count_map, add_counts!, update!, update_map, baretype, baretypeof, normalize,
     construct
 
 export combine_values!, map_keys!, map_keys, collect_sparse
@@ -38,7 +42,7 @@ const _AbstractDict{T, V} = Union{AbstractDict{T,V}, AbstractDictionary{T,V}}
 """
     _AbstractDictOrVector{V}
 
-Either an `_AbstractDict` of `AbstractVector` with key type `V`.
+Either an `_AbstractDict` or an `AbstractVector`, with value (element) type `V`.
 """
 const _AbstractDictOrVector{V} = Union{_AbstractDict{<:Any, V}, AbstractVector{V}}
 
@@ -59,18 +63,31 @@ Construct either an `AbstractDict` or `AbstractDictionary` from `inds` and `vals
 
 This is intended to give a common interface. It would be more convenient to commit type piracy with
 `Base.Dict(inds, vals) = Dict(zip(inds, vals))`.
+
+# Examples
+```julia-repl
+julia> construct(Dict, ["a", "b"], [1, 2])
+Dict{String, Int64} with 2 entries:
+  "a" => 1
+  "b" => 2
+
+julia> construct(Dictionary, ["a", "b"], [1, 2])
+2-element Dictionary{String, Int64}
+ "a" │ 1
+ "b" │ 2
+```
 """
 construct(::Type{T}, inds, vals) where {T<:AbstractDict} = T(zip(inds, vals))
 construct(::Type{T}, inds, vals) where {T<:AbstractDictionary} = T(inds, vals)
 
-# TODO: Some examples would make this more clear
 """
     baretype(::Type{T})
 
+Return `T` with its type parameters removed. For example, `baretype(Dict{Int, String})` returns `Dict`.
+
 Note: There are better solutions than `baretype` for many (perhaps all) use cases.
-Return the typename of `T`. This will fail for some input. In particular,
-and in general, if `T` is a `UnionAll` type. However, more robust methods for `baretype`
-are defined for `Dict` and `Dictionary`.
+This will fail for some input. In particular, and in general, if `T` is a `UnionAll` type.
+However, more robust methods for `baretype` are defined for `Dict` and `Dictionary`.
 """
 baretype(::Type{T}) where {T} = isempty(T.parameters) ? T : T.name.wrapper
 baretype(::Type{<:Dict}) = Dict
@@ -90,7 +107,7 @@ baretypeof(x) = baretype(typeof(x))
     _insert!(d::Union{_AbstractDict, AbstractVector}, k, v)
 
 Insert the key value pair (`k`, `v`) in `d`. For `Dictionary`, this calls
-`insert!`. Otherwise, it calls `setindex!.
+`insert!`, which throws an error if `k` is already present. Otherwise, it calls `setindex!`.
 """
 _insert!(d::AbstractDict, k, v) = (d[k] = v)
 function _insert!(d::AbstractVector, k, v)
@@ -116,29 +133,16 @@ _set!(d::Dictionaries.AbstractDictionary, k, v) = Dictionaries.set!(d, k, v)
 """
     empty_or_similar(d::Union{_AbstractDict, AbstractVector}, ::Type{KeyT}, ::Type{ValT})
 
-For `Dict` call `empty`. For `AbstractVector` and `Dictionary` call similar. They key type for
-`AbstractVector` must be `Int.
+For `Dict` call `empty`. For `AbstractVector` and `Dictionary` call `similar`. The key type for
+`AbstractVector` must be `Int`.
+
+Note that the result of `similar` has the same keys as `d`, with undefined values.
 """
 empty_or_similar(d::AbstractDict, ::Type{KeyT}, ::Type{ValT}) where {KeyT, ValT} = empty(d, KeyT, ValT)
 empty_or_similar(d::AbstractDictionary{KeyT}, ::Type{KeyT}, ::Type{ValT}) where {KeyT, ValT} = similar(d, ValT)
 empty_or_similar(d::AbstractVector, ::Type{Int}, ::Type{ValT}) where {ValT} = similar(d, ValT)
 
-# Maybe don't need to use this. Prefer using values at call site ?
-_sum(d::Union{AbstractDict, AbstractVector}, args...) = sum(d, args...)
-_sum(d::AbstractDict, args...) = sum(values(d), args...)
-
-# These functions should be collected elsewhere.
-# They may be actually collected elsewhere.
-
 # The parameter `F` is actually necessary to force specialization
-"""
-    update!(dict::_AbstractDict, _key, func, default)
-
-If `dict` has key `_key`, replace the value by the result of calling `func` on the value.
-Otherwise insert `default` for `_key`.
-
-This function supports some subtypes of `_AbstractDict`.
-"""
 @inline function _update!(dict::AbstractDictionary{T, V}, _key::T, func::F, default) where {F, T, V}
     (hasval, token) = gettoken(dict, _key)
     if hasval
@@ -167,6 +171,31 @@ end
     end
 end
 
+"""
+    update!(dict::_AbstractDict, _key, func, default, filt = x -> true)
+    update!(dict::_AbstractDict, _keys, func, default, filt = x -> true)
+
+If `dict` has key `_key`, replace the value by the result of calling `func` on the value.
+Otherwise insert `default` for `_key`. If `filt(_key)` is `false`, do nothing.
+
+In the second form, do this for each key in the iterable `_keys`, and return `dict`.
+
+The first form is used if `_key` is of the key type of `dict`. Otherwise `_key` is treated
+as an iterable of keys. So, if the key type is, for example, `Any`, the second form can not be used.
+
+Specialized, fast methods are defined for `Dict` and `AbstractDictionary`. Other subtypes of
+`_AbstractDict` use a generic method.
+
+# Examples
+```julia-repl
+julia> d = Dict("a" => 1);
+
+julia> update!(d, ["a", "b"], x -> x + 10, 0)
+Dict{String, Int64} with 2 entries:
+  "a" => 11
+  "b" => 0
+```
+"""
 @inline function update!(dict::_AbstractDict{T,V}, _key::T, func::F, default,
                          filt::F2 = _TRUE_FUNC) where {F, T, V, F2}
     filt(_key) || return
@@ -183,10 +212,10 @@ function update!(dict::_AbstractDict{T}, _keys, func::F, default,
 end
 
 """
-    update!(v::AbstractVector, _key::Int, func, _ignore=nothing)
+    update!(v::AbstractVector, _key::Int, func, _ignore=nothing, filt = x -> true)
 
 Update the value of `v` at index `_key` by calling `func` on it. That is,
-set `v[_key] = func(v[_key])`.
+set `v[_key] = func(v[_key])`. If `filt(_key)` is `false`, do nothing.
 """
 function update!(v::AbstractVector{V}, _key::Int, func::F, _ignore=nothing,
                  filt::F2 = _TRUE_FUNC) where {F, V, F2}
@@ -196,9 +225,10 @@ function update!(v::AbstractVector{V}, _key::Int, func::F, _ignore=nothing,
 end
 
 """
-    update!(v::AbstractVector, _keys, func, _ignore=nothing)
+    update!(v::AbstractVector, _keys, func, _ignore=nothing, filt = x -> true)
 
-Call `update!(v, k, func)` for each `k::Int` in iterable `_keys`.
+Call `update!(v, k, func)` for each `k::Int` in iterable `_keys` for which `filt(k)` is `true`.
+Return `v`.
 """
 function update!(v::AbstractVector{V}, _keys, func::F, _ignore=nothing,
                  filt::F2 = _TRUE_FUNC) where {F, V, F2}
@@ -214,14 +244,29 @@ function update_map(_keys, func::F, default, filt::F2 = _TRUE_FUNC) where {F, F2
 end
 
 """
-    update_map(::Type{T}=_AbstractDict, _keys, func, default)
+    update_map([::Type{T}=Dictionary], _keys, func, default, filt = x -> true)
 
 Like `count_map`, but instead of incrementing an existing value by one, it is replaced
 by the result of calling `func` on it. Furthermore, the default is `default` rather than `1`.
+
+The key type of the output is `eltype(_keys)` if this is a concrete type. Otherwise it is the type
+of the first element of `_keys`.
 """
 update_map(::Type{DictT}, _keys, func::F, default,
            filt::F2 = _TRUE_FUNC) where {F, DictT, F2} =
-    update!(DictT{typeof(first(_keys)), typeof(default)}(), _keys, func, default, filt)
+    update!(DictT{_key_type(_keys), typeof(default)}(), _keys, func, default, filt)
+
+# Key type to use for a dictionary whose keys are taken from `itr`.
+# Prefer a concrete `eltype`. This allows empty input.
+# Otherwise fall back to the type of the first element.
+function _key_type(itr)
+    if Base.IteratorEltype(itr) isa Base.HasEltype
+        T = eltype(itr)
+        isconcretetype(T) && return T
+        isempty(itr) && return T
+    end
+    return typeof(first(itr))
+end
 
 """
     count_map([::Type{T}=Dictionary], itr, filt = x -> true)
@@ -232,8 +277,26 @@ counted.
 
 `count_map` has been tested for `T` being either `Dict` or `Dictionary`.
 
+The key type is determined as for `update_map`.
+
 `StatsBase.countmap` differs in that it has an optimization for integers and that `itr` of
-indetermiate length is first collected internally.
+indeterminate length is first collected internally.
+
+# Examples
+```julia-repl
+julia> count_map([1, 2, 2, 3, 3, 3])
+3-element Dictionary{Int64, Int64}
+ 1 │ 1
+ 2 │ 2
+ 3 │ 3
+
+julia> count_map(Dict, "abracadabra", !=('a'))
+Dict{Char, Int64} with 4 entries:
+  'r' => 2
+  'c' => 1
+  'b' => 2
+  'd' => 1
+```
 """
 count_map(::Type{DictT}, itr, filt::F2 = _TRUE_FUNC) where {DictT, F2} = update_map(DictT, itr, v -> (v+1), 1, filt)
 #count_map(args...) = update_map(args..., v -> (v + 1), 1)
@@ -244,10 +307,23 @@ count_map(itr, filt::F2 = _TRUE_FUNC) where {F2} = count_map(Dictionary, itr, fi
 """
     add_counts!(counter::Union{_AbstractDict{<:Any,V}, AbstractVector{V}}, itr, ncounts=one(V)) where V
 
-Add `ncounts` counts to `counter` for each key in `itr`. If `ncounts` is ommited,
-add one count for each key.
+Add `ncounts` counts to `counter` for each key in `itr`. If `ncounts` is omitted,
+add one count for each key. Return `counter`.
 
 If `counter` is an `AbstractVector`, then `itr` must produce `Int` indices into `counter`.
+
+`itr` must not be of the key type of `counter`. See `update!`.
+
+# Examples
+```julia-repl
+julia> cm = count_map([1, 2, 2]);
+
+julia> add_counts!(cm, [2, 3])
+3-element Dictionary{Int64, Int64}
+ 1 │ 1
+ 2 │ 3
+ 3 │ 1
+```
 """
 function add_counts!(counter::_AbstractDictOrVector{V}, itr, ncounts) where V
     update!(counter, itr, v -> (v + V(ncounts)), V(ncounts))
@@ -282,14 +358,15 @@ function combine_values!(dest::AbstractVector{V}, combine_func::F, _key::Int, va
 end
 
 """
-    map_keys!(dest::Dictionary, src::Dictionary, keymap_func, combine_func = +)
+    map_keys!(dest::Dictionary, src, keymap_func, combine_func = +)
 
 This is the same as `map_keys` except that the destination `dest` is passed as input. Existing values
 in `dest` will be combined with `combine_func`. However `dest` is typically empty when passed to `map_keys!`.
+
+`src` may be any `_AbstractDict`. `dest` may also be an `AbstractVector`, in which case the mapped keys
+must be valid indices into `dest`.
 """
 function map_keys!(dest, src, keymap_func::FK, combine_func::FC = +) where {FK,FC}
-#function map_keys!(dest::Dictionary, src::Dictionary, keymap_func::FK, combine_func::FC = +) where {FK,FC}
-#function map_keys!(dest::Dictionary{KD, VD}, src::Dictionary{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KD,VD,KS,VS,FK,FC}
     for (k, v) in pairs(src)
         mapped_key = keymap_func(k)
         combine_values!(dest, combine_func, mapped_key, v)
@@ -304,7 +381,6 @@ end
 """
     map_keys(dict::Dictionary, keymap_func, combine_func = +)
 
-
 Return a `Dictionary` whose keys are the image of `keys(dict)` under `keymap_func` and whose values
 are created by accumulating with `combine_func` the values from the preimage of each key in the image of `keymap_func`.
 
@@ -314,9 +390,17 @@ For example, suppose `combine_func` is `+`, and `keymap_func` is `iseven`, and t
 `map_keys` is useful for computing a marginal probability distribution.
 If `dict` represents counts or a probability distribution, and `combine_func` is `+` and `keymap_func` is many-to-one for
 some keys, then `map_keys` effects marginalization of the distribution.
+
+# Examples
+```julia-repl
+julia> map_keys(Dictionary([2, 4, 5, 6, 7], [9, 9, 3, 9, 7]), iseven)
+2-element Dictionary{Bool, Int64}
+  true │ 27
+ false │ 10
+```
 """
 function map_keys(src::Dictionary{KS, VS}, keymap_func::FK, combine_func::FC = +) where {KS,VS,FK,FC}
-    KD = typeof(keymap_func(first(keys(src))))
+    KD = isempty(src) ? Base.promote_op(keymap_func, KS) : typeof(keymap_func(first(keys(src))))
     VD = Base.promote_op(combine_func, VS, VS) # fragile. perhaps best we can do
     dest = Dictionary{KD, VD}()
     return map_keys!(dest, src, keymap_func, combine_func)
@@ -388,35 +472,63 @@ normalize!(container) = normalize!(container, container)
 
 Convert `dict` representing a sparse vector to a dense `Vector`.
 
-Missing keys in `dict` are set to `neutral_element` in the returned vector. `transform_key` transforms keys of type
-`K` to type `Int`, so that they are valid indexes for `Vector`.
+Missing keys in `dict` are set to `neutral_element` in the returned vector. `neutral_element` may be
+given either as a value or wrapped in `Val`. The element type of the returned vector is
+`promote_type(V, typeof(neutral_element))`.
 
-`max_ind`, if not equal to `nothing`, is the length of the output `Vector`, this must be large enough for all of they keys
-in `dict`. If `max_ind` is `nothing`, then the length will be computed. This will cost of some additional allocation
-if `transform` is not identity.
+`transform` transforms keys of type `K` to type `Int`, so that they are valid indices for `Vector`.
+The transformed keys must be at least `1`.
+
+`max_ind`, if not equal to `nothing`, is the length of the output `Vector`. This must be large enough for all of the keys
+in `dict`. If `max_ind` is `nothing`, then the length will be computed. This will cost some additional allocation
+if `transform` is not `identity`.
+
+# Examples
+```julia-repl
+julia> collect_sparse(Dictionary([2, 4], [1.0, 2.0]))
+4-element Vector{Float64}:
+ 0.0
+ 1.0
+ 0.0
+ 2.0
+```
 """
 function collect_sparse(dict::Dictionary{K, V}; transform::F = identity, neutral_element=Val(zero(V)),
                         max_ind=nothing
                         ) where {K, V, F}
-    max_ind === nothing && return _collect_sparse(dict, transform, neutral_element)
-    return _collect_sparse(max_ind, dict, transform, neutral_element)
+    neutral = _val(neutral_element)
+    max_ind === nothing && return _collect_sparse(dict, transform, neutral)
+    return _collect_sparse(max_ind, dict, transform, neutral)
 end
 
+_val(x::Val) = x
+_val(x) = Val(x)
+
+function _check_min_ind(min_ind)
+    min_ind < 1 && throw(DomainError(min_ind, "Invalid index for Vector. Transformed keys must be at least 1."))
+    return nothing
+end
+
+# Element type of the output vector
+_dense_eltype(vals, neutral_element) = promote_type(eltype(vals), typeof(neutral_element))
+
 # if transform is identity, we don't need to store transformed keys to avoid transforming twice
-function _collect_sparse(dict::Dictionary{K, V}, ::typeof(identity), ::Val{neutral_element}=Val(zero(V))) where {K, V, neutral_element}
+function _collect_sparse(dict::Dictionary{K, V}, ::typeof(identity), ::Val{neutral_element}) where {K, V, neutral_element}
+    isempty(dict) && return _dense_eltype(dict.values, neutral_element)[]
     ks = dict.indices.values
     (min_ind, max_ind) = extrema(ks)
-    min_ind < 0 && throw(DomainError(min_ind, "Invalid index for Vector."))
+    _check_min_ind(min_ind)
     return _make_dense_vector(max_ind, identity, ks, dict.values, Val(neutral_element))
 end
 
 # transform_key is not identity and we don't know max_ind. So we compute it. And assume transforming is costly, so we only do it
 # once and store the results.
-function _collect_sparse(dict::Dictionary{K, V}, transform_key::F = identity, ::Val{neutral_element}=Val(zero(V))) where {K, V, F, neutral_element}
+function _collect_sparse(dict::Dictionary{K, V}, transform_key::F, ::Val{neutral_element}) where {K, V, F, neutral_element}
+    isempty(dict) && return _dense_eltype(dict.values, neutral_element)[]
     ks = dict.indices.values
     int_inds = _get_int_inds(ks, transform_key)
     (min_ind, max_ind) = extrema(int_inds)
-    min_ind < 0 && throw(DomainError(min_ind, "Invalid index for Vector."))
+    _check_min_ind(min_ind)
     return _make_dense_vector(max_ind, int_inds, dict.values, Val(neutral_element))
 end
 
@@ -430,7 +542,8 @@ function _get_int_inds(ks, transform_key_func::F) where {F}
 end
 
 function _make_dense_vector(max_ind::Int, int_inds::Vector, vals, ::Val{neutral_element}) where {neutral_element}
-    return _fill_dense_vector!(fill(neutral_element, max_ind), int_inds, vals)
+    vec = fill(convert(_dense_eltype(vals, neutral_element), neutral_element), max_ind)
+    return _fill_dense_vector!(vec, int_inds, vals)
 end
 
 function _fill_dense_vector!(vec, int_inds, vals)
@@ -442,13 +555,13 @@ end
 
 ###
 
-function _collect_sparse(max_ind::Int, dict::Dictionary{K, V}, transform_key::F = identity, ::Val{neutral_element}=Val(zero(V))) where {K, V, F, neutral_element}
+function _collect_sparse(max_ind::Int, dict::Dictionary{K, V}, transform_key::F, ::Val{neutral_element}) where {K, V, F, neutral_element}
     ks = dict.indices.values
     return _make_dense_vector(max_ind, transform_key, ks, dict.values, Val(neutral_element))
 end
 
 function _make_dense_vector(max_ind::Int, transform_key::F, ks, vals, ::Val{neutral_element}) where {neutral_element, F}
-    vec = fill(neutral_element, max_ind)
+    vec = fill(convert(_dense_eltype(vals, neutral_element), neutral_element), max_ind)
     return _fill_dense_vector!(vec, ks, vals, transform_key)
 end
 
@@ -462,7 +575,11 @@ function _fill_dense_vector!(vec, ks, vals, transform_key::F) where {F}
     return vec
 end
 
-ZChop._copy(d::Dictionary{<:Any, <:Number}) = empty(d)
+# Note: The following methods extend private functions in ZChop, and are type piracy.
+# They will be moved to an extension of ZChop. See plans.md.
+
+# ZChop copies the input with `_copy` and then modifies the copy with `applyf!`.
+ZChop._copy(d::Dictionary{<:Any, <:Number}) = copy(d)
 
 """
     zchop(d::Dictionary, args...)
@@ -470,7 +587,7 @@ ZChop._copy(d::Dictionary{<:Any, <:Number}) = empty(d)
     nchop(d::Dictionary, args...; kwargs...)
     nchop!(d::Dictionary, args...; kwargs...)
 
-Apply `zchop`, `zchop!`, `nchop`, `nchop!` to each value of `d`. They keys
+Apply `zchop`, `zchop!`, `nchop`, `nchop!` to each value of `d`. The keys
 are not altered.
 """
 ZChop.zchop
